@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Figure Generator - Konversi Gambar AI</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;600&display=swap');
+*{box-sizing:border-box;margin:0;padding:0;font-family:'Poppins',sans-serif}
+body{background:radial-gradient(circle at top,#0a0a0a,#000);color:#fff;overflow-x:hidden;min-height:100vh}
+.container{position:relative;z-index:2;max-width:900px;margin:0 auto;padding:30px 20px;text-align:center}
+.header h1{font-size:2.5em;color:#fff;margin-bottom:10px}
+.subtitle{font-size:1.1em;color:#aaa;margin-bottom:30px}
+.upload-section{margin-bottom:25px}
+.upload-box{border:2px dashed #555;padding:40px;border-radius:20px;transition:.3s;cursor:pointer;background:rgba(255,255,255,.02)}
+.upload-box:hover{border-color:#ff5b5b;background:rgba(255,255,255,.05)}
+.upload-content h3{color:#fff;font-size:1.2em;margin-bottom:5px}
+.upload-content p{color:#aaa;font-size:.9em;margin-bottom:10px}
+.file-format{font-size:.8em;color:#666}
+.preview-container img{width:100%;border-radius:15px;margin-top:10px}
+.remove-btn{position:absolute;top:10px;right:10px;background:rgba(255,0,0,.8);color:#fff;border:none;border-radius:50%;width:30px;height:30px;cursor:pointer}
+.generate-btn{background:linear-gradient(45deg,#ff3b3b,#ff7b00);border:none;color:white;padding:12px 40px;border-radius:30px;cursor:pointer;font-weight:600;transition:.3s;font-size:1em}
+.generate-btn:hover{opacity:.9}
+.generate-btn:disabled{opacity:.4;cursor:not-allowed}
+.footer{margin-top:60px;font-size:.9em;color:#888}
+.loading-overlay{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.8);display:flex;align-items:center;justify-content:center;z-index:999}
+.loading-card{text-align:center;color:white}
+.loading-spinner{border:5px solid rgba(255,255,255,.1);border-top:5px solid #ff3b3b;border-radius:50%;width:50px;height:50px;animation:spin 1s linear infinite;margin:0 auto 15px}
+@keyframes spin{100%{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div class="container">
+<header class="header">
+<h1>Figure Generator</h1>
+<p class="subtitle">Ubah gambar Anda menjadi seni figure yang menakjubkan</p>
+</header>
+<main class="main-content">
+<div class="upload-section">
+<div class="upload-box" id="uploadBox">
+<input type="file" id="fileInput" accept="image/*" hidden>
+<div class="upload-content" id="uploadContent">
+<h3>Letakkan gambar Anda di sini</h3>
+<p>atau klik untuk memilih file</p>
+<span class="file-format">Mendukung: JPG, PNG, WEBP</span>
+</div>
+<div class="preview-container" id="previewContainer" style="display:none;position:relative;">
+<img id="previewImage" src="" alt="Preview">
+<button class="remove-btn" id="removeBtn">✕</button>
+</div>
+</div>
+</div>
+<div class="action-section">
+<button class="generate-btn" id="generateBtn" disabled>Generate Figure</button>
+</div>
+<footer class="footer">
+<p>Created by DikaMoods</p>
+</footer>
+</div>
+
+<div class="loading-overlay" id="loadingOverlay" style="display:none;">
+<div class="loading-card">
+<div class="loading-spinner"></div>
+<h3>Membuat seni figure Anda...</h3>
+<p>Mohon tunggu sebentar</p>
+</div>
+</div>
+
+<script type="module">
+import { GoogleGenerativeAI } from "https://esm.run/@google/generative-ai";
+
+const apiKey = "AIzaSyBsTb4jy0I1eeII4L5r3U5DLBrJcNBnBos"; // 🔑 Ganti dengan API key kamu
+const genAI = new GoogleGenerativeAI(apiKey);
+const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash-exp-image-generation" });
+
+const fileInput = document.getElementById("fileInput");
+const uploadBox = document.getElementById("uploadBox");
+const previewContainer = document.getElementById("previewContainer");
+const previewImage = document.getElementById("previewImage");
+const removeBtn = document.getElementById("removeBtn");
+const generateBtn = document.getElementById("generateBtn");
+const loadingOverlay = document.getElementById("loadingOverlay");
+
+let uploadedFile = null;
+
+uploadBox.addEventListener("click", ()=>fileInput.click());
+fileInput.addEventListener("change", e=>{const file=e.target.files[0];if(file) showPreview(file)});
+removeBtn.addEventListener("click", e=>{e.stopPropagation(); uploadedFile=null; previewContainer.style.display="none"; generateBtn.disabled=true});
+
+function showPreview(file){
+  const reader=new FileReader();
+  reader.onload=e=>{
+    previewImage.src=e.target.result;
+    previewContainer.style.display="block";
+    generateBtn.disabled=false;
+    uploadedFile=file;
+  };
+  reader.readAsDataURL(file);
+}
+
+generateBtn.addEventListener("click", async ()=>{
+  if(!uploadedFile) return;
+  loadingOverlay.style.display="flex";
+  generateBtn.disabled=true;
+
+  const defaultPrompt="Using the model, create a 1/7 scale commercialized figurine of the characters in the picture, in a realistic style, in a real environment. The figurine is placed on a computer desk. The figurine has a round transparent acrylic base, with no text on the base. The content on the computer screen is the Zbrush modeling process of this figurine. Next to the computer screen is a BANDAI-style toy packaging box printed with the original artwork. The packaging features two-dimensional flat illustrations.";
+
+  const reader=new FileReader();
+  reader.onloadend=async ()=>{
+    const base64Image=reader.result.split(",")[1];
+    const contents=[
+      {text:defaultPrompt},
+      {inlineData:{mimeType:uploadedFile.type,data:base64Image}}
+    ];
+    try{
+      const response=await model.generateContent(contents);
+      const part=response.response.candidates[0].content.parts.find(p=>p.inlineData);
+      if(part){
+        previewImage.src=`data:image/png;base64,${part.inlineData.data}`;
+      } else {
+        alert("Gagal menghasilkan gambar!");
+      }
+    } catch(err){
+      alert("Terjadi kesalahan: "+err.message);
+    } finally{
+      loadingOverlay.style.display="none";
+      generateBtn.disabled=false;
+    }
+  };
+  reader.readAsDataURL(uploadedFile);
+});
+</script>
+</body>
+</html>
